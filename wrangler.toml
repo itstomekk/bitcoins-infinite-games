@@ -1,0 +1,15 @@
+# Cloudflare Pages project: static Vite build + Pages Functions in ./functions
+name = "bitcoins-infinite-games"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-10-01"
+
+# Plain vars live here: with a wrangler.toml, Pages drops dashboard plain-text vars on deploy (secrets survive).
+# Secrets (set with `wrangler pages secret put`): ADMIN_PASSWORD, RESEND_API_KEY, EMAIL_FROM.
+[vars]
+NOTIFY_EMAIL = "bitcoingames@thebitcoindistrict.com" # new-signup notifications (same address as the Lovable template)
+SITE_URL = "https://games.thebitcoindistrict.com"    # base URL for unsubscribe links in emails
+
+[[d1_databases]]
+binding = "DB"
+database_name = "bitcoins-infinite-games"
+database_id = "536d6ecc-9fa5-47dc-8868-f1331bf5b0dd"

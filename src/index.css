@@ -1,0 +1,382 @@
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800;900&family=Inter:wght@300;400;500;600;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 220 60% 12%;
+    --foreground: 0 0% 98%;
+
+    --card: 220 50% 16%;
+    --card-foreground: 0 0% 98%;
+
+    --popover: 220 50% 14%;
+    --popover-foreground: 0 0% 98%;
+
+    --primary: 35 95% 55%;
+    --primary-foreground: 220 60% 10%;
+
+    --secondary: 200 80% 55%;
+    --secondary-foreground: 0 0% 100%;
+
+    --muted: 220 40% 22%;
+    --muted-foreground: 220 20% 65%;
+
+    --accent: 15 85% 55%;
+    --accent-foreground: 0 0% 100%;
+
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 0 0% 98%;
+
+    --border: 220 40% 25%;
+    --input: 220 40% 25%;
+    --ring: 35 95% 55%;
+
+    --radius: 1rem;
+
+    /* Vibrant gaming tokens */
+    --tropical-teal: 200 80% 55%;
+    --tropical-coral: 15 90% 60%;
+    --tropical-gold: 35 95% 55%;
+    --tropical-palm: 200 70% 50%;
+    
+    --glow-primary: 0 0 30px hsl(35 95% 55% / 0.4);
+    --glow-secondary: 0 0 30px hsl(200 80% 55% / 0.4);
+    --glow-accent: 0 0 25px hsl(15 90% 60% / 0.4);
+    
+    --gradient-hero: linear-gradient(180deg, hsl(220 55% 18%) 0%, hsl(210 60% 22%) 25%, hsl(200 55% 28%) 50%, hsl(25 65% 40%) 75%, hsl(35 85% 52%) 100%);
+    --gradient-card: linear-gradient(145deg, hsl(215 50% 20%) 0%, hsl(220 55% 16%) 100%);
+    --gradient-bitcoin: linear-gradient(135deg, hsl(35 95% 55%) 0%, hsl(45 100% 55%) 50%, hsl(30 90% 50%) 100%);
+    --gradient-tropical: linear-gradient(135deg, hsl(200 85% 55%) 0%, hsl(210 80% 60%) 50%, hsl(195 75% 50%) 100%);
+    --gradient-glow: radial-gradient(ellipse at center, hsl(35 95% 55% / 0.2) 0%, hsl(200 80% 55% / 0.1) 40%, transparent 70%);
+    --gradient-sunset: linear-gradient(180deg, hsl(215 60% 20%) 0%, hsl(205 55% 28%) 30%, hsl(25 60% 42%) 65%, hsl(40 90% 55%) 100%);
+    --gradient-ocean: linear-gradient(135deg, hsl(200 80% 50%) 0%, hsl(215 70% 45%) 50%, hsl(220 60% 35%) 100%);
+    --gradient-fire: linear-gradient(135deg, hsl(35 95% 55%) 0%, hsl(20 90% 50%) 50%, hsl(10 85% 45%) 100%);
+    --gradient-dusk: linear-gradient(180deg, hsl(220 50% 22%) 0%, hsl(240 40% 28%) 30%, hsl(280 45% 32%) 60%, hsl(320 50% 38%) 100%);
+
+    --font-display: 'Poppins', sans-serif;
+    --font-body: 'Inter', sans-serif;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-family: var(--font-body);
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-display);
+  }
+}
+
+@layer utilities {
+  .text-gradient-bitcoin {
+    background: var(--gradient-bitcoin);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .text-gradient-tropical {
+    background: var(--gradient-tropical);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .glow-primary {
+    box-shadow: var(--glow-primary);
+  }
+
+  .glow-secondary {
+    box-shadow: var(--glow-secondary);
+  }
+
+  .glow-text {
+    text-shadow: 0 0 20px hsl(35 95% 55% / 0.5);
+  }
+
+  /* Section accent color zones - vertical gradient: fdb327 → fb4857 → df2bcb → 8b2ffd → 66b574 → 25878c */
+  .accent-zone-top {
+    --zone-accent: 42 98% 57%; /* #fdb327 */
+    --zone-accent-glow: 0 0 30px hsl(42 98% 57% / 0.4);
+  }
+  
+  .accent-zone-mid {
+    --zone-accent: 353 96% 64%; /* #fb4857 */
+    --zone-accent-glow: 0 0 30px hsl(353 96% 64% / 0.4);
+  }
+  
+  .accent-zone-warm {
+    --zone-accent: 310 74% 52%; /* #df2bcb */
+    --zone-accent-glow: 0 0 30px hsl(310 74% 52% / 0.4);
+  }
+  
+  .accent-zone-purple {
+    --zone-accent: 266 98% 59%; /* #8b2ffd */
+    --zone-accent-glow: 0 0 30px hsl(266 98% 59% / 0.4);
+  }
+  
+  .accent-zone-green {
+    --zone-accent: 137 36% 55%; /* #66b574 */
+    --zone-accent-glow: 0 0 30px hsl(137 36% 55% / 0.4);
+  }
+  
+  .accent-zone-bottom {
+    --zone-accent: 185 58% 35%; /* #25878c */
+    --zone-accent-glow: 0 0 30px hsl(185 58% 35% / 0.4);
+  }
+  
+  .bg-dark-blue {
+    background-color: hsl(220 60% 8%);
+  }
+
+  .zone-accent-text {
+    color: hsl(var(--zone-accent));
+  }
+  
+  .zone-accent-bg {
+    background-color: hsl(var(--zone-accent));
+  }
+  
+  .zone-accent-border {
+    border-color: hsl(var(--zone-accent) / 0.3);
+  }
+  
+  .zone-accent-glow {
+    box-shadow: var(--zone-accent-glow);
+  }
+
+  .text-gradient-blue {
+    background: linear-gradient(135deg, hsl(200 85% 55%) 0%, hsl(210 80% 60%) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .text-gradient-teal {
+    background: linear-gradient(135deg, hsl(180 75% 50%) 0%, hsl(190 70% 55%) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .text-gradient-gold {
+    background: linear-gradient(135deg, hsl(35 95% 55%) 0%, hsl(45 90% 60%) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .text-gradient-coral {
+    background: linear-gradient(135deg, hsl(15 90% 55%) 0%, hsl(25 85% 60%) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .animate-float {
+    animation: float 6s ease-in-out infinite;
+  }
+
+  .animate-float-fast {
+    animation: float 3s ease-in-out infinite;
+  }
+
+  .animate-pulse-glow {
+    animation: pulse-glow 2s ease-in-out infinite;
+  }
+
+  .animate-slide-up {
+    animation: slide-up 0.6s ease-out forwards;
+  }
+
+  .bg-tropical-pattern {
+    background-image: 
+      radial-gradient(circle at 20% 30%, hsl(200 80% 55% / 0.12) 0%, transparent 50%),
+      radial-gradient(circle at 80% 70%, hsl(35 95% 55% / 0.12) 0%, transparent 50%),
+      radial-gradient(circle at 60% 20%, hsl(15 90% 60% / 0.08) 0%, transparent 40%);
+  }
+
+  .bg-warm {
+    background: linear-gradient(180deg, hsl(220 55% 16%) 0%, hsl(200 50% 18%) 50%, hsl(20 55% 30%) 100%);
+  }
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-15px); }
+}
+
+@keyframes pulse-glow {
+  0%, 100% { opacity: 1; box-shadow: var(--glow-primary); }
+  50% { opacity: 0.8; box-shadow: 0 0 50px hsl(35 95% 55% / 0.6); }
+}
+
+@keyframes slide-up {
+  from { opacity: 0; transform: translateY(30px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes ticker-scroll {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-50%); }
+}
+
+.animate-ticker {
+  overflow: hidden;
+}
+
+.ticker-track {
+  animation: ticker-scroll 90s linear infinite;
+}
+
+/* ═══ Matrix / Hacker Theme ═══ */
+
+@keyframes matrix-fall {
+  0% { transform: translateY(-100%); }
+  100% { transform: translateY(100vh); }
+}
+
+@keyframes scanline {
+  0% { transform: translateY(-100%); }
+  100% { transform: translateY(100%); }
+}
+
+@keyframes flicker {
+  0%, 100% { opacity: 1; }
+  92% { opacity: 1; }
+  93% { opacity: 0.8; }
+  94% { opacity: 1; }
+  96% { opacity: 0.9; }
+  97% { opacity: 1; }
+}
+
+@keyframes glitch-shift {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-2px); }
+  40% { transform: translateX(2px); }
+  60% { transform: translateX(-1px); }
+  80% { transform: translateX(1px); }
+}
+
+@keyframes cursor-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}
+
+@keyframes pulse-glow-green {
+  0%, 100% { box-shadow: 0 0 5px rgba(255,107,53,0.3); }
+  50% { box-shadow: 0 0 20px rgba(255,107,53,0.6), 0 0 40px rgba(255,60,142,0.3); }
+}
+
+/* Scanline overlay for matrix pages */
+.matrix-scanlines {
+  position: relative;
+}
+.matrix-scanlines::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 50;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 2px,
+    rgba(13, 10, 20, 0.06) 2px,
+    rgba(13, 10, 20, 0.06) 4px
+  );
+}
+
+/* Subtle CRT vignette */
+.matrix-crt {
+  position: relative;
+}
+.matrix-crt::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 49;
+  background: radial-gradient(ellipse at center, transparent 60%, rgba(13,10,20,0.6) 100%);
+}
+
+/* Glitch text effect */
+.glitch-text {
+  animation: flicker 4s ease-in-out infinite;
+}
+
+/* Blinking cursor */
+.cursor-blink::after {
+  content: "█";
+  animation: cursor-blink 1s step-end infinite;
+  margin-left: 2px;
+}
+
+/* Matrix slider overrides — HIGH CONTRAST cyberpunk */
+.matrix-slider [data-radix-slider-track] {
+  background: rgba(255, 107, 53, 0.12);
+  height: 10px;
+  border: 1px solid rgba(255, 107, 53, 0.25);
+  border-radius: 2px;
+}
+.matrix-slider [data-radix-slider-range] {
+  background: linear-gradient(90deg, #ff6b35, #ff3c8e);
+  box-shadow: 0 0 10px rgba(255, 60, 142, 0.4);
+  border-radius: 2px;
+}
+.matrix-slider [data-radix-slider-thumb] {
+  background: #0d0a14;
+  border: 2px solid #ff6b35;
+  box-shadow: 0 0 12px rgba(255, 107, 53, 0.6);
+  width: 24px;
+  height: 24px;
+}
+.matrix-slider [data-radix-slider-thumb]:focus-visible {
+  box-shadow: 0 0 0 2px #ff3c8e, 0 0 20px rgba(255, 60, 142, 0.8);
+}
+
+/* Alternate slider color for utility */
+.matrix-slider-alt [data-radix-slider-track] {
+  background: rgba(0, 229, 255, 0.12);
+  height: 10px;
+  border: 1px solid rgba(0, 229, 255, 0.25);
+  border-radius: 2px;
+}
+.matrix-slider-alt [data-radix-slider-range] {
+  background: linear-gradient(90deg, #00e5ff, #7b61ff);
+  box-shadow: 0 0 10px rgba(0, 229, 255, 0.4);
+  border-radius: 2px;
+}
+.matrix-slider-alt [data-radix-slider-thumb] {
+  background: #0d0a14;
+  border: 2px solid #00e5ff;
+  box-shadow: 0 0 12px rgba(0, 229, 255, 0.6);
+  width: 24px;
+  height: 24px;
+}
+.matrix-slider-alt [data-radix-slider-thumb]:focus-visible {
+  box-shadow: 0 0 0 2px #00e5ff, 0 0 20px rgba(0, 229, 255, 0.8);
+}
+
+/* Matrix button glow pulse */
+.matrix-btn-glow {
+  animation: pulse-glow-green 2s ease-in-out infinite;
+}
+
+/* Hacker card hover effect */
+.hacker-card {
+  transition: all 0.2s ease;
+}
+.hacker-card:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 0 25px rgba(255, 107, 53, 0.15);
+}

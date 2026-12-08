@@ -1,0 +1,28 @@
+User-agent: *
+Allow: /
+Allow: /about
+Allow: /pingpong
+Allow: /leaderboard
+Allow: /allgames
+Allow: /poker
+Allow: /speedway
+Allow: /chess
+Allow: /vibecoding
+Allow: /perfectcircle
+Allow: /chainduel
+Allow: /rps
+Allow: /sail
+Allow: /openmic
+
+Disallow: /tv
+Disallow: /screen
+Disallow: /pingpong/tv
+Disallow: /pingpong/tv/2
+Disallow: /pingpong/admin
+Disallow: /pingpong/finals
+Disallow: /leaderboard/admin
+Disallow: /duna/admin
+Disallow: /unsubscribe
+Disallow: /vibecoding/vote
+
+Sitemap: https://games.thebitcoindistrict.com/sitemap.xml
