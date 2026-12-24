@@ -3,6 +3,8 @@ export interface Env {
   DB: D1Database;
   // Password for the admin pages (Pages secret). Without it, admin routes answer 500.
   ADMIN_PASSWORD?: string;
+  // Salt for the hashed client IP in rate_limits (Pages secret, optional; falls back to ADMIN_PASSWORD).
+  RATE_LIMIT_SALT?: string;
   // Resend (optional). Without both, emails are skipped and logged as 'skipped' in email_send_log.
   RESEND_API_KEY?: string;
   EMAIL_FROM?: string; // e.g. "Bitcoin Games <noreply@thebitcoindistrict.com>" (domain verified in Resend)
@@ -63,20 +65,46 @@ export const GAME_KEYS = [
 
 export const EMAIL_RE = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
 
-// Simple fixed-window limiter for public writes. Stores only an HMAC of the client IP.
-export async function rateLimited(request: Request, env: Env, bucket: string, max: number, windowSec: number): Promise<boolean> {
+// Fixed-window per-client limiter stored in D1 (table rate_limits).
+// The row key is a salted hash of the client IP: HMAC-SHA256 keyed with RATE_LIMIT_SALT (a Pages secret;
+// falls back to ADMIN_PASSWORD), truncated, plus the bucket name. The IP itself is never stored.
+export async function clientKey(request: Request, env: Env, bucket: string): Promise<string> {
   const ip = request.headers.get('cf-connecting-ip') || 'unknown';
-  const key = (await hmacHex(env.ADMIN_PASSWORD || 'bitcoin-games-rl', `rl:${ip}`)).slice(0, 32) + ':' + bucket;
+  const salt = env.RATE_LIMIT_SALT || env.ADMIN_PASSWORD || 'bitcoin-games-rl';
+  return (await hmacHex(salt, `rl:${ip}`)).slice(0, 32) + ':' + bucket;
+}
+
+function windowStart(windowSec: number): number {
   const now = Math.floor(Date.now() / 1000);
-  const start = now - (now % windowSec);
+  return now - (now % windowSec);
+}
+
+// Adds `amount` to the client's counter for this window and returns true when the new total is over `max`.
+export async function rateLimited(request: Request, env: Env, bucket: string, max: number, windowSec: number, amount = 1): Promise<boolean> {
+  const key = await clientKey(request, env, bucket);
+  const start = windowStart(windowSec);
   const row = await env.DB.prepare(
-    `INSERT INTO rate_limits (key, window_start, count) VALUES (?1, ?2, 1)
+    `INSERT INTO rate_limits (key, window_start, count) VALUES (?1, ?2, ?3)
      ON CONFLICT(key) DO UPDATE SET
-       count = CASE WHEN rate_limits.window_start = ?2 THEN rate_limits.count + 1 ELSE 1 END,
+       count = CASE WHEN rate_limits.window_start = ?2 THEN rate_limits.count + ?3 ELSE ?3 END,
        window_start = ?2
      RETURNING count`,
   )
-    .bind(key, start)
+    .bind(key, start, amount)
     .first<{ count: number }>();
   return (row?.count ?? 0) > max;
+}
+
+// Reads the client's counter for the current window without changing it.
+export async function rateCount(request: Request, env: Env, bucket: string, windowSec: number): Promise<number> {
+  const key = await clientKey(request, env, bucket);
+  const row = await env.DB.prepare('SELECT count FROM rate_limits WHERE key = ? AND window_start = ?')
+    .bind(key, windowStart(windowSec))
+    .first<{ count: number }>();
+  return row?.count ?? 0;
+}
+
+// Drops counters older than a day so the table stays small. Called now and then from write paths.
+export async function pruneRateLimits(env: Env): Promise<void> {
+  await env.DB.prepare('DELETE FROM rate_limits WHERE window_start < ?').bind(Math.floor(Date.now() / 1000) - 86400).run();
 }

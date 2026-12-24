@@ -6,7 +6,7 @@
 // Body: { action: 'select'|'insert'|'update'|'delete', columns?, filters?: [col, 'eq'|'neq'|'is', value][],
 //         order?: [col, ascending][], limit?, count?: 'exact', head?: boolean, values?, returning?: boolean }
 // Answer: 200 { data, count? } | 4xx { error: { message } }
-import { EMAIL_RE, isAdmin, json, nowIso, rateLimited, type Env } from '../../../server/lib';
+import { EMAIL_RE, isAdmin, json, nowIso, pruneRateLimits, rateLimited, type Env } from '../../../server/lib';
 import { sendNewSignupNotification } from '../../../server/email';
 
 type ColType = 'text' | 'int' | 'bool' | 'real' | 'uuid' | 'ts';
@@ -29,7 +29,17 @@ interface TableSpec {
   required?: string[]; // must be present on insert
   clientId?: boolean; // public insert may choose its own uuid id
   ownerUpdateCols?: string[]; // 'owner' update: columns, needs eq filters on id and device_id
+  // Public (non-admin) write limits. Admin writes are not limited.
+  limit?: { bucket: string; max: number }; // rows written per client IP per WRITE_WINDOW_SEC (insert + update)
+  maxRows?: number; // table size cap for public inserts: 503 once reached
 }
+
+// Per-IP limits are sized from the real peaks in the Lovable data (busiest 10 minutes: 22 signups,
+// 24 votes, 7 singles matches, 3 projects), times 3 or more, because a whole venue often shares one
+// Wi-Fi IP. Buckets are per table, so a vote rush does not block score entry.
+const WRITE_WINDOW_SEC = 600;
+const MAX_BODY_BYTES = 64 * 1024;
+const MAX_PUBLIC_ROWS_PER_INSERT = 5;
 
 const NAME: Col = { type: 'text', min: 1, max: 60 };
 const SETS: Col = { type: 'int', min: 0, max: 99 };
@@ -53,6 +63,8 @@ const TABLES: Record<string, TableSpec> = {
     del: 'admin',
     publicInsertCols: ['player1_name', 'player2_name', 'player1_sets', 'player2_sets', 'accepted', 'is_test', 'game_type'],
     required: ['player1_name', 'player2_name'],
+    limit: { bucket: 'match', max: 60 },
+    maxRows: 20000,
   },
   pingpong_doubles_matches: {
     cols: {
@@ -73,6 +85,8 @@ const TABLES: Record<string, TableSpec> = {
     del: 'admin',
     publicInsertCols: ['team1_player1', 'team1_player2', 'team2_player1', 'team2_player2', 'team1_sets', 'team2_sets', 'is_test', 'accepted'],
     required: ['team1_player1', 'team1_player2', 'team2_player1', 'team2_player2'],
+    limit: { bucket: 'match', max: 60 },
+    maxRows: 5000,
   },
   pingpong_finals: {
     cols: {
@@ -110,6 +124,8 @@ const TABLES: Record<string, TableSpec> = {
     del: 'admin',
     publicInsertCols: ['name', 'team_name', 'description', 'track', 'voting_locked'],
     required: ['name', 'team_name', 'track'],
+    limit: { bucket: 'project', max: 20 },
+    maxRows: 500,
   },
   hackathon_votes: {
     cols: {
@@ -128,6 +144,8 @@ const TABLES: Record<string, TableSpec> = {
     publicInsertCols: ['project_id', 'score', 'device_id', 'creativity_score', 'utility_score'],
     required: ['project_id', 'score', 'device_id'],
     ownerUpdateCols: ['score', 'creativity_score', 'utility_score'],
+    limit: { bucket: 'vote', max: 300 },
+    maxRows: 20000,
   },
   email_signups: {
     cols: {
@@ -143,6 +161,8 @@ const TABLES: Record<string, TableSpec> = {
     publicInsertCols: ['id', 'email', 'source'],
     required: ['email'],
     clientId: true,
+    limit: { bucket: 'signup', max: 60 },
+    maxRows: 20000,
   },
 };
 
@@ -235,6 +255,13 @@ function columnsSql(spec: TableSpec, columns: unknown): string {
   return list.map((c) => `"${c}"`).join(', ');
 }
 
+async function publicWriteGuard(request: Request, env: Env, spec: TableSpec, rows: number, waitUntil: (p: Promise<unknown>) => void) {
+  if (!spec.limit) throw new Bad(403, 'not allowed');
+  if (await rateLimited(request, env, spec.limit.bucket, spec.limit.max, WRITE_WINDOW_SEC, rows))
+    throw new Bad(429, 'too many writes, try again later');
+  if (Math.random() < 0.02) waitUntil(pruneRateLimits(env));
+}
+
 async function handle(table: string, body: Record<string, unknown>, request: Request, env: Env, waitUntil: (p: Promise<unknown>) => void) {
   const spec = TABLES[table];
   if (!spec) throw new Bad(404, 'unknown table');
@@ -284,6 +311,7 @@ async function handle(table: string, body: Record<string, unknown>, request: Req
     const values = body.values;
     const list = (Array.isArray(values) ? values : [values]) as unknown[];
     if (!list.length || list.length > 50) throw new Bad(422, 'insert 1 to 50 rows');
+    if (!admin && list.length > MAX_PUBLIC_ROWS_PER_INSERT) throw new Bad(422, `insert 1 to ${MAX_PUBLIC_ROWS_PER_INSERT} rows`);
     const allowed = admin ? Object.keys(spec.cols).filter((c) => c !== 'id' && c !== 'created_at') : spec.publicInsertCols ?? [];
     const rows: Record<string, unknown>[] = [];
     for (const v of list) {
@@ -299,7 +327,13 @@ async function handle(table: string, body: Record<string, unknown>, request: Req
       row.created_at = nowIso();
       rows.push(row);
     }
-    if (!admin && (await rateLimited(request, env, 'write', 40, 600))) throw new Bad(429, 'too many writes, try again later');
+    if (!admin) {
+      await publicWriteGuard(request, env, spec, rows.length, waitUntil);
+      if (spec.maxRows) {
+        const n = await env.DB.prepare(`SELECT COUNT(*) AS n FROM "${table}"`).first<{ n: number }>();
+        if ((n?.n ?? 0) + rows.length > spec.maxRows) throw new Bad(503, 'table is full, contact the organisers');
+      }
+    }
     if (table === 'hackathon_votes') {
       for (const r of rows) {
         const p = await env.DB.prepare('SELECT id FROM hackathon_projects WHERE id = ?').bind(r.project_id).first();
@@ -354,7 +388,7 @@ async function handle(table: string, body: Record<string, unknown>, request: Req
       args.push(checkValue(table, k, spec.cols[k], val));
     }
     if (!sets.length) throw new Bad(422, 'nothing to update');
-    if (!admin && (await rateLimited(request, env, 'write', 40, 600))) throw new Bad(429, 'too many writes, try again later');
+    if (!admin) await publicWriteGuard(request, env, spec, 1, waitUntil);
     const { results } = await env.DB.prepare(`UPDATE "${table}" SET ${sets.join(', ')}${w.sql} RETURNING *`).bind(...args, ...w.args).all();
     const out = boolsOut(spec, results as Record<string, unknown>[]);
     return json({ data: body.returning ? out : null, count: out.length });
@@ -373,9 +407,13 @@ async function handle(table: string, body: Record<string, unknown>, request: Req
 
 export const onRequestPost: PagesFunction<Env> = async ({ request, env, params, waitUntil }) => {
   const table = String(params.table || '');
+  const declared = Number(request.headers.get('content-length') || 0);
+  if (declared > MAX_BODY_BYTES) return json({ error: { message: 'request too large' } }, 413);
+  const raw = await request.text();
+  if (raw.length > MAX_BODY_BYTES) return json({ error: { message: 'request too large' } }, 413);
   let body: Record<string, unknown>;
   try {
-    body = (await request.json()) as Record<string, unknown>;
+    body = JSON.parse(raw) as Record<string, unknown>;
   } catch {
     return json({ error: { message: 'invalid JSON' } }, 400);
   }

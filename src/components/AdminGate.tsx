@@ -27,7 +27,12 @@ const AdminGate = ({ children }: { children: ReactNode }) => {
         setAdminToken(data.token);
         setAuthed(true);
       } else {
-        setError(res.status === 401 ? "Wrong password" : "Login unavailable");
+        if (res.status === 429) {
+          const mins = Math.max(1, Math.ceil(Number(res.headers.get("retry-after") || 900) / 60));
+          setError(`Too many wrong passwords. Try again in ${mins} min.`);
+        } else {
+          setError(res.status === 401 ? "Wrong password" : "Login unavailable");
+        }
       }
     } catch {
       setError("Network error");

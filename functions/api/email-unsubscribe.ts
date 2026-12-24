@@ -40,17 +40,18 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
   if (rec.used_at) return json({ valid: false, reason: 'already_unsubscribed' });
   if (request.method === 'GET') return json({ valid: true });
 
+  // Token use and suppression run in one D1 batch, which is a single transaction: either both land or
+  // neither does. The suppression insert only fires for the request whose UPDATE claimed the token
+  // (it matches used_at = this request's timestamp), so a concurrent second POST changes nothing.
   const now = nowIso();
-  const upd = await env.DB.prepare('UPDATE email_unsubscribe_tokens SET used_at = ? WHERE token = ? AND used_at IS NULL')
-    .bind(now, token)
-    .run();
+  const [upd] = await env.DB.batch([
+    env.DB.prepare('UPDATE email_unsubscribe_tokens SET used_at = ?1 WHERE token = ?2 AND used_at IS NULL').bind(now, token),
+    env.DB.prepare(
+      `INSERT INTO suppressed_emails (id, email, reason, created_at)
+       SELECT ?1, lower(email), 'unsubscribe', ?2 FROM email_unsubscribe_tokens WHERE token = ?3 AND used_at = ?2
+       ON CONFLICT(email) DO UPDATE SET reason = 'unsubscribe'`,
+    ).bind(crypto.randomUUID(), now, token),
+  ]);
   if (!upd.meta.changes) return json({ success: false, reason: 'already_unsubscribed' });
-
-  await env.DB.prepare(
-    `INSERT INTO suppressed_emails (id, email, reason, created_at) VALUES (?, ?, 'unsubscribe', ?)
-     ON CONFLICT(email) DO UPDATE SET reason = 'unsubscribe'`,
-  )
-    .bind(crypto.randomUUID(), rec.email.toLowerCase(), now)
-    .run();
   return json({ success: true });
 };
