@@ -1,18 +1,19 @@
 # Bitcoins @ Infinite Games migration handoff
 
-Status: PARTIAL, 2026-12-11. The preview is deployed, but is not ready for domain cutover until the open items below are resolved and verified.
+Status: DONE (round 2, 2026-12-24). Only two things are left: switching the domain (needs Tomek's approval) and the
+email key (Resend account, paused by Tomek).
 
-- Repository: https://github.com/itstomekk/bitcoins-infinite-games (public). Initial source commit `676d0e9`.
-- Preview: https://bitcoins-infinite-games.pages.dev (homepage returns 200 with X-Robots-Tag: noindex).
-- Existing site remains https://games.thebitcoindistrict.com; no DNS, domain or Lovable settings changed.
-- D1 ID: `536d6ecc-9fa5-47dc-8868-f1331bf5b0dd`.
-- GitHub Actions initial deployment: https://github.com/itstomekk/bitcoins-infinite-games/actions/runs/48929978427, successful. Local production build and Functions typecheck passed.
+- Repository: https://github.com/itstomekk/bitcoins-infinite-games (public)
+- Preview: https://bitcoins-infinite-games.pages.dev (X-Robots-Tag: noindex on pages.dev)
+- Old site, still live and unchanged: https://games.thebitcoindistrict.com (no DNS, domain or Lovable setting touched)
+- D1: `bitcoins-infinite-games`, id `536d6ecc-9fa5-47dc-8868-f1331bf5b0dd`
+- Round 2 commits: `7d8fa2f` (TV screen QR and link use the site's own address), `d3ccb4d` (admin lockout, public
+  write limits and size caps, atomic unsubscribe, unit tests), `034e4c0` (README). GitHub Actions runs 51601114027
+  and 51606299223: green (typecheck, `npm test`, build, deploy).
 
-## Database: source dump vs D1
+## Data: fresh backup (2026-12-24 08:37) vs D1
 
-Compared 2026-12-11 against the existing 2026-12-07 dump, not a fresh live export. Counts below are old dump / D1:
-
-| Table | Dump | D1 |
+| Table | Backup | D1 |
 |---|---:|---:|
 | email_signups | 135 | 135 |
 | pingpong_matches | 118 | 118 |
@@ -25,29 +26,75 @@ Compared 2026-12-11 against the existing 2026-12-07 dump, not a fresh live expor
 | suppressed_emails | 0 | 0 |
 | email_unsubscribe_tokens | 1 | 1 |
 
-All 10 public source tables are included. Additional D1 infrastructure tables are not source tables. Exported personal data and seed SQL are outside git.
+Row by row by id (`ops/merge_diff.py`): no new rows, no rows only in D1, no changed values. 44 timestamps differ only
+in how trailing zeros of the microseconds are written (`.33378` vs `.333780`), so they are the same moment and nothing
+was merged. D1 was backed up first to `ops/d1-before-round2.sql` (gitignored). No source row was deleted. Infrastructure
+table `rate_limits` is kept (it holds only salted IP hashes; counters older than a day are pruned).
 
-## Replacements and verification
+## Code
 
-- Supabase calls used by the site now go to Pages Functions and D1; live change subscriptions are emulated by polling every 5 seconds. API field checks, validation and authorization: 18/18 read-only and rejected-input probes passed after the GitHub deployment (`ops/safe_probe.py`, local and gitignored). This includes admin password login, protected admin list, all five public game tables, and lookup of the migrated unsubscribe token. Controlled test match and vote insert/update/read/delete round trips passed with deletion verified (`ops/write_probe.py`, gitignored). These checks do not prove valid signup writes, browser form submission, one-click unsubscribe POST or email delivery.
-- Admin uses an HMAC-signed 12-hour bearer token and a regenerated `ADMIN_PASSWORD` Pages secret. Password file is outside the repository at `C:\Users\Lenovo\.secrets\bitcoins-infinite-games-admin.txt`. The inventory records one Supabase auth user; no magic-link or general user login was implemented or verified. Determine whether that user needs access and migrate identity/auth if so. Password-reset and session revocation require rotating the admin secret; admin login has no effective per-IP rate limit (a delay alone is insufficient).
-- Signup notifications use Resend HTTP API rather than the Lovable queue; missing `RESEND_API_KEY` or `EMAIL_FROM` skips email while accepting signup. Set these Pages secret names and verify a real delivery from a verified sender before relying on notifications. Only signup notification was ported; other legacy transactional templates and queued emails have not been proven equivalent. The preview's `SITE_URL` points at the old domain, so do not enable outgoing mail there without checking unsubscribe links and token consistency across both databases.
-- Unsubscribe endpoint accepts the migrated token on GET; actual POST/suppression and old-email link behavior after cutover still require a safe end-to-end test. Token consumption and suppression use separate DB operations, so failure between them needs an atomicity fix before cutover.
-- No source storage objects were inventoried; bundled assets are served by Pages. No AI binding was added; AI feature parity was not established.
-- Old/new screenshots exist under gitignored `ops/qa/`: home, about, all-games, poker, leaderboard, pingpong, Duna and vote, desktop and mobile. Existing comparison used Firefox `load` plus 5 s. Vision reviewed home, pingpong, leaderboard, Duna, all-games, poker, vote and about: the home video background differs frame/brightness because it is dynamic; some pingpong rows with identical ordering keys appear in a different order; masked leaderboard names expose fewer characters intentionally. Other inspected layouts broadly match. Cell-level leaderboard parity and all mobile/admin/TV views remain unverified. Screenshot composites crop tall desktop pages at 6000 px.
-- Re-ran standard `qa_compare.py` after deployment on home and pingpong with Firefox `networkidle` plus 2.5 s; both sites loaded at desktop and mobile. Both homepages produced third-party YouTube cookie warnings; pingpong reported no console errors. Screenshots: `ops/qa-standard/`.
+- The fresh Lovable code in the backup is byte-identical to the older export for every text file (only the 9 binary
+  files the backup skips are missing there), so there was nothing new to port.
+- `/pingpong/tv/2` now shows and encodes `window.location.origin + /pingpong/finals` (checked in the browser: pages.dev
+  encodes `https://bitcoins-infinite-games.pages.dev/pingpong/finals`; after cutover it will be the real domain).
+- No lovable.app, supabase.co, Supabase project id or lovable-tagger reference is left. The name `supabase` survives only
+  as the export name of the local API client in `src/lib/db.ts`, which talks to the Pages Functions.
 
-## Open items before cutover
+## Replacements
 
-1. Implement and test effective per-IP admin login rate limiting, public-write abuse controls, and atomic unsubscribe/suppression. Review public vote/match write permissions and device-ID ownership model.
-2. Test valid signup and admin writes and cleanup; unsubscribe POST with an isolated token; verify actual notification delivery and other required legacy transactional email behavior. Confirm whether the one legacy auth user needs a replacement login.
-3. Complete old-vs-new visual and functional QA, including admin and TV on actual devices, remaining page composites, leaderboard score parity and full-height pages. Current screenshots do not establish these.
-4. Re-export and reconcile all changed source data before any switch; this snapshot may now be stale. Review backup/rollback and any links still using old services.
-5. Set `RESEND_API_KEY` and `EMAIL_FROM` Pages secrets, with a verified sender, if mail is wanted. `ADMIN_PASSWORD` is already set; GitHub Actions has the Cloudflare repository secrets. No secret values belong in git.
+- Database: Supabase tables and edge functions -> D1 + Pages Functions (`/api/db/:table`, `/api/leaderboard`,
+  `/api/leaderboard-admin`, `/api/admin`, `/api/email-unsubscribe`). Realtime -> polling every 5 seconds.
+- Admin: password login (`ADMIN_PASSWORD`, value in `C:\Users\Lenovo\.secrets\bitcoins-infinite-games-admin.txt`),
+  12-hour HMAC token. 5 wrong passwords per IP lock that IP out for the rest of a 15-minute window (429 with Retry-After,
+  even for the right password). The Lovable site had no admin login at all.
+- Public writes: per-IP limits per 10 minutes in D1 (signup 60, matches 60, votes 300, projects 20), table caps,
+  64 KB body cap, max 5 rows per public insert, field length and range checks. Details in README.
+- Unsubscribe: token use and suppression run in one D1 batch (one transaction).
+- Email: signup notification written against the Resend HTTP API; without `RESEND_API_KEY`/`EMAIL_FROM` it is skipped and
+  logged as `skipped`. Storage: none in the source; bundled images are in the repo. AI: none in the source.
+- Legacy auth user: the source has 1 Supabase auth user, but no page, edge function or row policy uses login
+  (all policies are `true` or `service_role`). Nothing needs that login, so no login was built.
 
-## Cutover, only with explicit approval for this project
+## What was tested and how
 
-1. Resolve the open items above, re-export/reconcile all changed records and confirm D1 counts; back up both databases. Check domain registration and existing DNS/hosting arrangement.
-2. Attach `games.thebitcoindistrict.com` to this Pages project, update the required DNS/proxy records without disturbing other services, and remove the domain from Lovable as required. Do not perform these changes without approval.
-3. Check live routes, valid forms, admin, unsubscribe, notifications, SEO and social preview; ensure production domain can be indexed while pages.dev stays noindex.
-4. Keep the old deployment available for rollback for two weeks; monitor and do not delete source data.
+- Unit tests (`npm test`, node:test with a D1 stand-in on node:sqlite): admin lockout per IP, other IPs unaffected,
+  limits and caps, atomic unsubscribe. 7/7 pass locally and in CI.
+- Live on pages.dev (`ops/live_round2.py`, 35/35 pass): valid signup (row stored, notification logged as skipped, rate
+  counter written with a hashed key, no raw IP stored), bad email 422, leaderboard-admin add/list/update and 401 without
+  token, finals insert/update/delete and 401 for the public, match and doubles insert, admin accept and delete, project
+  and vote insert, vote owner update and 403 without device id, project lock and delete, 6-row insert 422, 70 KB body 413,
+  unsubscribe GET/POST/second POST. All test rows removed; every table count back to the start.
+- Live (`ops/live_round2_b.py`, 12/12): unsubscribe with an isolated token (token used and exactly one suppression row
+  with the same timestamp, unknown token 404), then 5 wrong admin passwords 401, 6th 429 with Retry-After, right
+  password while locked 429. The test's own admin-login counter was deleted afterwards and the right password worked.
+- Leaderboard parity (`ops/lb_parity.py`, old public get-leaderboard vs new `/api/leaderboard`): 135 of 135 positions
+  identical in rank, total, prize and every per-game score; total 7555 points on both.
+- Visual QA, old vs new, Firefox, desktop 1366 full page and mobile 390, all 28 routes including the 4 admin pages
+  (logged in on the new site) and the 4 TV screens: `ops/qa-r2/composites/`. No changed pixel at all on 38 of 56 pairs.
+  Every remaining difference has a cause:
+  - Home desktop: the old site's leaderboard edge function had not answered yet ("Loading..." and an empty box), so its
+    page was shorter; the new site shows the data. Home hero: different frame of the background video.
+  - `/screen` desktop: slower load on the old site; a 15-second reshoot is pixel-identical.
+  - Leaderboard: masked emails show fewer characters on the new site (intended privacy change); scores identical.
+  - Ping pong list and admin lists: matches with the same `created_at` (several were imported in one batch) come back
+    in a different order; the order of ties was never defined. Ratings and totals are identical.
+  - `/pingpong/tv/2`: the QR code and address now point to the site itself instead of bitcoingames.lovable.app.
+  - `/tv`, `/pingpong/tv`, `/duna/tv`, `/vibecoding`: the screenshot caught a progress bar or a glow animation at a
+    different moment.
+- Not tested: real phones and a real TV, real email delivery (no key), the domain itself.
+
+## Secrets
+
+Set: `ADMIN_PASSWORD`, `RATE_LIMIT_SALT` (Pages); `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` (GitHub repo).
+Still to set when email is wanted: `RESEND_API_KEY`, `EMAIL_FROM` (Pages secrets; sender domain verified in Resend).
+
+## Cutover, only with Tomek's explicit approval
+
+1. Pick a quiet moment. Take a fresh read-only backup of the Lovable data, run `ops/merge_diff.py` against it, and
+   insert any new rows into D1 (the old site keeps accepting signups and scores until the switch). Back up D1 first.
+2. Cloudflare dashboard: Pages project `bitcoins-infinite-games` -> Custom domains -> add `games.thebitcoindistrict.com`.
+   Point the `games` record at `bitcoins-infinite-games.pages.dev` (CNAME) where thebitcoindistrict.com's DNS is managed,
+   and remove the custom domain from the Lovable project settings.
+3. Check on the real domain: home, leaderboard, ping pong submit, `/pingpong/tv/2` QR, admin login, unsubscribe, and
+   that the domain is indexable (the noindex header applies to pages.dev only). `SITE_URL` already is the real domain.
+4. Keep the Lovable project untouched for two weeks as a rollback, then decide about it.
