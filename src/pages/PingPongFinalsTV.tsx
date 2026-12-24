@@ -13,6 +13,9 @@ if (typeof window !== "undefined") {
   }, 25000);
 }
 
+// The score page on whatever host serves this TV screen (pages.dev now, the real domain after cutover).
+const FINALS_URL = `${typeof window !== "undefined" ? window.location.origin : "https://games.thebitcoindistrict.com"}/pingpong/finals`;
+
 type FinalsMatch = {
   id: string;
   round: string;
@@ -160,13 +163,13 @@ const PingPongFinalsTV = () => {
       <div className="flex items-center justify-center py-4 gap-8">
         <div className="flex items-center gap-3">
           <img
-            src={`https://api.qrserver.com/v1/create-qr-code/?size=80x80&data=https://bitcoingames.lovable.app/pingpong/finals&bgcolor=000000&color=ffffff`}
+            src={`https://api.qrserver.com/v1/create-qr-code/?size=80x80&data=${encodeURIComponent(FINALS_URL)}&bgcolor=000000&color=ffffff`}
             alt="QR Submit"
             className="w-16 h-16 rounded"
           />
           <span className="text-gray-400 text-sm">Submit Score</span>
         </div>
-        <div className="text-gray-600 text-sm">bitcoingames.lovable.app/pingpong/finals</div>
+        <div className="text-gray-600 text-sm">{FINALS_URL.replace(/^https?:\/\//, "")}</div>
       </div>
     </div>
   );
