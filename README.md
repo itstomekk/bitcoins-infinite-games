@@ -34,8 +34,24 @@ Live: https://games.thebitcoindistrict.com
 | `POST /api/db/<table>` | Read and write the game tables. Public: reads, match results, votes, project entries, email signups (insert only). Admin token: edits, deletes, finals bracket. Invalid input answers 422, missing admin login 401. |
 | `GET /api/leaderboard` | Championslist: rank, player, prize, points per game, total. Addresses are never published. |
 | `POST /api/leaderboard-admin` | Admin. List players with points, add a player, change points. |
-| `POST /api/admin` | `{action: "verify", password}` returns a 12-hour admin token (sent as `x-admin-token`). |
-| `GET/POST /api/email-unsubscribe?token=` | Checks or uses an unsubscribe token (also RFC 8058 one-click). Page: `/unsubscribe?token=`. |
+| `POST /api/admin` | `{action: "verify", password}` returns a 12-hour admin token (sent as `x-admin-token`). 5 wrong passwords per IP lock that IP out for the rest of a 15-minute window (429 with `Retry-After`). |
+| `GET/POST /api/email-unsubscribe?token=` | Checks or uses an unsubscribe token (also RFC 8058 one-click). Token use and suppression are one D1 transaction. Page: `/unsubscribe?token=`. |
+
+### Abuse limits on public writes
+
+Admin writes are not limited. Public writes are counted per client IP in the D1 table `rate_limits`; only a salted
+hash of the IP is stored (`RATE_LIMIT_SALT`). Limits per 10 minutes, sized from the busiest 10 minutes in the old data
+times three or more, because a whole venue often shares one Wi-Fi address:
+
+| Bucket | Tables | Rows per IP per 10 min | Table cap |
+|---|---|---:|---:|
+| signup | email_signups | 60 | 20,000 |
+| match | pingpong_matches, pingpong_doubles_matches | 60 | 20,000 / 5,000 |
+| vote | hackathon_votes (insert and update) | 300 | 20,000 |
+| project | hackathon_projects | 20 | 500 |
+
+Request bodies over 64 KB answer 413, a public insert takes at most 5 rows, and text fields have length caps.
+Over the limit: 429. Table cap reached: 503.
 
 ## Develop
 
@@ -44,6 +60,7 @@ npm ci
 npm run dev                      # http://localhost:8080 (frontend only, API calls fail without functions)
 npm run build                    # output in dist/
 npx tsc -p functions/tsconfig.json
+npm test                         # unit tests for the functions (node:test + node:sqlite, no wrangler)
 npx wrangler@4 d1 execute bitcoins-infinite-games --local --file db/schema.sql
 npx wrangler@4 pages dev dist    # frontend + functions with a local D1
 ```
@@ -68,6 +85,7 @@ npx wrangler@4 pages deploy dist --project-name bitcoins-infinite-games --branch
 | `NOTIFY_EMAIL` | `wrangler.toml` | Receives new-signup notifications |
 | `SITE_URL` | `wrangler.toml` | Base URL for unsubscribe links in emails |
 | `ADMIN_PASSWORD` | Pages secret | Admin login; also signs admin tokens |
+| `RATE_LIMIT_SALT` | Pages secret | Salt for the hashed client IP in `rate_limits` (falls back to `ADMIN_PASSWORD`) |
 | `RESEND_API_KEY` | Pages secret (optional) | Resend API key; without it emails are skipped |
 | `EMAIL_FROM` | Pages secret (optional) | Sender, e.g. `Bitcoin Games <noreply@thebitcoindistrict.com>` (domain verified in Resend) |
 
